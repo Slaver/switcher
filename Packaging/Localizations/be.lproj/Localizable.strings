@@ -1,0 +1,58 @@
+/* Menu */
+"menu.switchLayout" = "Пераключыць раскладку";
+"menu.convertSelected" = "Пераўтварыць выдзелены тэкст";
+"menu.changeCase" = "Змяніць рэгістр выдзялення";
+"menu.accessibility" = "Універсальны доступ…";
+"menu.settings" = "Налады…";
+"menu.diagnostics" = "Дыягностыка";
+"menu.quit" = "Выйсці";
+
+/* Status item */
+"status.tooltip" = "Switcher";
+
+/* Diagnostics */
+"diag.inputMonitoring" = "Маніторынг уводу";
+"diag.accessibility" = "Універсальны доступ";
+"diag.eventTap" = "Гарачыя клавішы";
+"diag.layouts" = "Раскладкі";
+"diag.none" = "няма";
+"diag.enableInputMonitoring" = "Уключыць маніторынг уводу…";
+"diag.enableAccessibility" = "Уключыць універсальны доступ…";
+"diag.granted" = "дазволена";
+"diag.required" = "патрабуецца";
+"diag.active" = "актыўныя";
+"diag.inactive" = "неактыўныя";
+
+/* Windows */
+"window.settingsTitle" = "Налады Switcher";
+"window.onboardingTitle" = "Наладка Switcher";
+
+/* Onboarding */
+"onboarding.title" = "Вітаем у Switcher";
+"onboarding.subtitle" = "Для працы Switcher патрэбныя два дазволы. Іх можна змяніць у любы момант у Сістэмных наладах.";
+"onboarding.inputMonitoringDetail" = "Дазваляе глабальным гарачым клавішам атрымліваць націскі. Без яго спалучэнні клавіш не спрацуюць.";
+"onboarding.accessibilityDetail" = "Дазваляе Switcher замяняць толькі што набраны або выдзелены тэкст у актыўнай праграме.";
+"onboarding.refresh" = "Абнавіць статус";
+"onboarding.done" = "Гатова";
+"onboarding.enable" = "Уключыць";
+
+/* Settings */
+"settings.hotkeys" = "Гарачыя клавішы";
+"settings.hotkey.cycleLayout" = "Пераключыць раскладку";
+"settings.hotkey.convertText" = "Канвертаваць тэкст";
+"settings.hotkey.changeCase" = "Змяніць рэгістр";
+"settings.record" = "Запісаць";
+"settings.cancel" = "Скасаваць";
+"settings.recording" = "Зацісніце 2+ мадыфікатары або націсніце двойчы · Esc — скасаванне";
+"settings.hotkeyConflict" = "Гэтае спалучэнне ўжо выкарыстоўваецца.";
+"settings.keyboardLayouts" = "Раскладкі клавіятуры";
+"settings.noLayouts" = "У сістэмных наладах няма ўключаных раскладак.";
+"settings.startup" = "Аўтазапуск";
+"settings.launchAtLogin" = "Запускаць пры ўваходзе";
+"settings.permissionGranted" = "Дазвол выдадзены";
+"settings.permissionRequired" = "Патрабуецца дазвол";
+"settings.openSystemSettings" = "Адкрыць сістэмныя налады";
+"settings.tab.settings" = "Налады";
+"settings.tab.diagnostics" = "Дыягностыка";
+"settings.permissions" = "Дазволы";
+"settings.refresh" = "Абнавіць";

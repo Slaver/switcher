@@ -1,0 +1,58 @@
+/* Menu */
+"menu.switchLayout" = "Переключить раскладку";
+"menu.convertSelected" = "Преобразовать выделенный текст";
+"menu.changeCase" = "Сменить регистр выделения";
+"menu.accessibility" = "Универсальный доступ…";
+"menu.settings" = "Настройки…";
+"menu.diagnostics" = "Диагностика";
+"menu.quit" = "Выйти";
+
+/* Status item */
+"status.tooltip" = "Switcher";
+
+/* Diagnostics */
+"diag.inputMonitoring" = "Мониторинг ввода";
+"diag.accessibility" = "Универсальный доступ";
+"diag.eventTap" = "Горячие клавиши";
+"diag.layouts" = "Раскладки";
+"diag.none" = "нет";
+"diag.enableInputMonitoring" = "Включить мониторинг ввода…";
+"diag.enableAccessibility" = "Включить универсальный доступ…";
+"diag.granted" = "разрешено";
+"diag.required" = "требуется";
+"diag.active" = "активны";
+"diag.inactive" = "неактивны";
+
+/* Windows */
+"window.settingsTitle" = "Настройки Switcher";
+"window.onboardingTitle" = "Настройка Switcher";
+
+/* Onboarding */
+"onboarding.title" = "Добро пожаловать в Switcher";
+"onboarding.subtitle" = "Для работы Switcher нужны два разрешения. Их можно изменить в любой момент в Системных настройках.";
+"onboarding.inputMonitoringDetail" = "Позволяет глобальным горячим клавишам получать нажатия. Без него сочетания клавиш не сработают.";
+"onboarding.accessibilityDetail" = "Позволяет Switcher заменять только что набранный или выделенный текст в активном приложении.";
+"onboarding.refresh" = "Обновить статус";
+"onboarding.done" = "Готово";
+"onboarding.enable" = "Включить";
+
+/* Settings */
+"settings.hotkeys" = "Горячие клавиши";
+"settings.hotkey.cycleLayout" = "Переключить раскладку";
+"settings.hotkey.convertText" = "Конвертировать текст";
+"settings.hotkey.changeCase" = "Сменить регистр";
+"settings.record" = "Записать";
+"settings.cancel" = "Отмена";
+"settings.recording" = "Зажмите 2+ модификатора или нажмите дважды · Esc — отмена";
+"settings.hotkeyConflict" = "Эта комбинация уже используется.";
+"settings.keyboardLayouts" = "Раскладки клавиатуры";
+"settings.noLayouts" = "В системных настройках нет включённых раскладок.";
+"settings.startup" = "Автозапуск";
+"settings.launchAtLogin" = "Запускать при входе";
+"settings.permissionGranted" = "Разрешение выдано";
+"settings.permissionRequired" = "Требуется разрешение";
+"settings.openSystemSettings" = "Открыть системные настройки";
+"settings.tab.settings" = "Настройки";
+"settings.tab.diagnostics" = "Диагностика";
+"settings.permissions" = "Разрешения";
+"settings.refresh" = "Обновить";

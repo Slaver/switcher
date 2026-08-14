@@ -1,0 +1,15 @@
+# SwiftPM build artifacts
+.build/
+
+# Assembled application bundle
+dist/
+
+# macOS Finder metadata
+.DS_Store
+
+# Xcode user state (if the package is opened in Xcode)
+xcuserdata/
+*.xcuserstate
+
+# SwiftPM local configuration
+.swiftpm/
