@@ -1,0 +1,53 @@
+name: Release
+
+# Builds the .app on a tag push (e.g. `v0.1.0`), signs it, zips it, and attaches
+# it to a draft GitHub Release. Push a tag to trigger:
+#
+#   git tag v0.1.0
+#   git push origin v0.1.0
+#
+# Signing note: scripts/build-app.sh auto-selects the "Switcher Dev" identity when
+# it is present and otherwise falls back to ad-hoc signing ("-"). GitHub runners do
+# not have that certificate, so CI builds are ad-hoc signed (still hardened-runtime).
+# The result is the same as a local self-signed build for the end user: they remove
+# the quarantine flag as described in docs/INSTALL.md.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run tests (Debug)
+        run: swift test
+
+      - name: Run tests (Release)
+        run: swift test -c release
+
+      - name: Build and package
+        run: ./scripts/build-app.sh
+
+      - name: Create zip artifact
+        run: |
+          cd dist
+          ditto -c -k --keepParent Switcher.app "Switcher-${GITHUB_REF_NAME}.zip"
+
+      - name: Publish release (draft)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "dist/Switcher-${GITHUB_REF_NAME}.zip" \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --draft
