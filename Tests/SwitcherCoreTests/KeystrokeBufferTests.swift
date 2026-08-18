@@ -73,3 +73,64 @@ import Testing
         #expect(buffer.isEmpty, "key \(code) should clear the buffer")
     }
 }
+
+private let spaceKey = PhysicalKeyCode(rawValue: 49)
+
+private func wordBuffer(_ word: [UInt16]) -> KeystrokeBuffer {
+    KeystrokeBuffer(keystrokes: word.map { Keystroke(keyCode: PhysicalKeyCode(rawValue: $0)) })
+}
+
+private func keyCodes(_ keystrokes: [Keystroke]) -> [UInt16] {
+    keystrokes.map(\.keyCode.rawValue)
+}
+
+@Test func lastWordOfSingleWordIsTheWholeBuffer() {
+    let buffer = wordBuffer([1, 2, 3])
+
+    let (word, trailing) = buffer.lastWord
+
+    #expect(trailing == 0)
+    #expect(keyCodes(word) == [1, 2, 3])
+}
+
+@Test func lastWordIsTheSuffixAfterTheFinalSpace() {
+    let buffer = KeystrokeBuffer(keystrokes: [
+        Keystroke(keyCode: PhysicalKeyCode(rawValue: 1)),
+        Keystroke(keyCode: PhysicalKeyCode(rawValue: 2)),
+        Keystroke(keyCode: spaceKey),
+        Keystroke(keyCode: PhysicalKeyCode(rawValue: 3)),
+        Keystroke(keyCode: PhysicalKeyCode(rawValue: 4)),
+    ])
+
+    let (word, trailing) = buffer.lastWord
+
+    #expect(trailing == 0)
+    #expect(keyCodes(word) == [3, 4])
+}
+
+@Test func lastWordTrimsTrailingSpaceAndReportsIt() {
+    let buffer = KeystrokeBuffer(keystrokes: [
+        Keystroke(keyCode: PhysicalKeyCode(rawValue: 1)),
+        Keystroke(keyCode: PhysicalKeyCode(rawValue: 2)),
+        Keystroke(keyCode: spaceKey),
+        Keystroke(keyCode: PhysicalKeyCode(rawValue: 3)),
+        Keystroke(keyCode: spaceKey),
+    ])
+
+    let (word, trailing) = buffer.lastWord
+
+    #expect(trailing == 1)
+    #expect(keyCodes(word) == [3])
+}
+
+@Test func lastWordIgnoresOnlySpaces() {
+    let buffer = KeystrokeBuffer(keystrokes: [
+        Keystroke(keyCode: spaceKey),
+        Keystroke(keyCode: spaceKey),
+    ])
+
+    let (word, trailing) = buffer.lastWord
+
+    #expect(trailing == 2)
+    #expect(word.isEmpty)
+}

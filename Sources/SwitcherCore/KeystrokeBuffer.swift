@@ -63,4 +63,24 @@ public struct KeystrokeBuffer: Sendable {
     public mutating func reset(after boundary: KeystrokeBoundary) {
         keystrokes.removeAll()
     }
+
+    /// The last word typed — the longest suffix of the buffer that contains no
+    /// word separator. A separator (space) typed right after the word is excluded
+    /// from the word and returned as `trailingSeparatorCount` so the caller can
+    /// restore it after replacing the word.
+    public var lastWord: (keystrokes: [Keystroke], trailingSeparatorCount: Int) {
+        var end = keystrokes.count
+        while end > 0,
+              PhysicalKeyCode.wordSeparatorKeyCodes.contains(keystrokes[end - 1].keyCode) {
+            end -= 1
+        }
+        let trailingSeparatorCount = keystrokes.count - end
+
+        var start = end
+        while start > 0,
+              !PhysicalKeyCode.wordSeparatorKeyCodes.contains(keystrokes[start - 1].keyCode) {
+            start -= 1
+        }
+        return (Array(keystrokes[start..<end]), trailingSeparatorCount)
+    }
 }

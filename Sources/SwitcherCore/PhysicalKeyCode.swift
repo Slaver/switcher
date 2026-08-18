@@ -37,6 +37,12 @@ extension PhysicalKeyCode {
         PhysicalKeyCode(rawValue: 51), // delete (backspace)
     ]
 
+    /// Virtual key codes that separate words in typed text. The convert-just-typed
+    /// command targets only the last word, so these split the buffered run.
+    public static let wordSeparatorKeyCodes: Set<PhysicalKeyCode> = [
+        PhysicalKeyCode(rawValue: 49), // space
+    ]
+
     /// Editing/navigation keys that move the caret or otherwise stop being a
     /// contiguous run of typed text. The buffer is cleared on these because the
     /// tracked character count can no longer be trusted.

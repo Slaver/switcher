@@ -243,28 +243,34 @@ public final class CommandCenter {
         }
         let converter = LayoutTextConverter(source: source, target: target)
 
-        let keys = buffer.keystrokes
-        let typedCount = buffer.count
+        // Convert only the last word; earlier words and any separator before it
+        // stay untouched. A space typed right after the word is deleted together
+        // with it and re-inserted after the replacement, preserving the caret.
+        let (keys, trailingSeparatorCount) = buffer.lastWord
+        let wordCount = keys.count
         buffer = KeystrokeBuffer()
 
-        guard typedCount > 0 else {
+        guard wordCount > 0 else {
             Self.log.debug("Convert text: no recently typed text")
             return
         }
 
-        let replacement = converter.convert(keystrokes: keys)
-        guard !replacement.isEmpty else {
-            fail("Convert text: produced empty replacement for \(typedCount) keystrokes")
+        let convertedWord = converter.convert(keystrokes: keys)
+        guard !convertedWord.isEmpty else {
+            fail("Convert text: produced empty replacement for \(wordCount) keystrokes")
             return
         }
 
+        let replacement = convertedWord + String(repeating: " ", count: trailingSeparatorCount)
+        let deleteCount = wordCount + trailingSeparatorCount
+
         // Synthetic Backspace + paste: robust across editors that don't expose
         // an AX selection range (Chromium, web views, etc.).
-        guard SyntheticTextInserter.replaceJustTyped(with: replacement, deleteCharacterCount: typedCount) else {
+        guard SyntheticTextInserter.replaceJustTyped(with: replacement, deleteCharacterCount: deleteCount) else {
             fail("Convert text: synthetic replacement failed")
             return
         }
-        Self.log.info("Converted \(typedCount) keystrokes -> \(replacement, privacy: .public)")
+        Self.log.info("Converted \(wordCount) keystrokes -> \(replacement, privacy: .public)")
     }
 
     // MARK: - Helpers
