@@ -22,6 +22,9 @@
 "diag.required" = "требуется";
 "diag.active" = "активны";
 "diag.inactive" = "неактивны";
+"diag.about" = "О приложении";
+"diag.version" = "Версия";
+"diag.buildDate" = "Дата сборки";
 
 /* Windows */
 "window.settingsTitle" = "Настройки Switcher";

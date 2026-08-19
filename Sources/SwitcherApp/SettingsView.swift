@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import SwitcherAccessibility
 import SwitcherCore
@@ -214,6 +215,11 @@ struct SettingsView: View {
 
     private var diagnosticsTab: some View {
         Form {
+            Section(String(localized: "diag.about", defaultValue: "About")) {
+                infoRow(String(localized: "diag.version", defaultValue: "Version"), value: BuildInfo.version)
+                infoRow(String(localized: "diag.buildDate", defaultValue: "Build date"), value: BuildInfo.buildDate)
+            }
+
             Section(String(localized: "settings.permissions", defaultValue: "Permissions")) {
                 grantedRow(
                     String(localized: "diag.inputMonitoring", defaultValue: "Input Monitoring"),
@@ -266,6 +272,16 @@ struct SettingsView: View {
         }
     }
 
+    private func infoRow(_ title: String, value: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+        }
+    }
+
     private func activeRow(_ title: String, active: Bool) -> some View {
         HStack {
             Text(title)
@@ -304,5 +320,27 @@ struct SettingsView: View {
             }
             .disabled(anyRecording && !isRecording)
         }
+    }
+}
+
+/// Version and build timestamp shown in the Diagnostics tab so the user can
+/// confirm that the installed copy is the freshly built one.
+enum BuildInfo {
+    static var version: String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+        return "\(short) (\(build))"
+    }
+
+    static var buildDate: String {
+        guard let path = Bundle.main.executablePath,
+              let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              let date = attributes[.modificationDate] as? Date else {
+            return "—"
+        }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .medium
+        return formatter.string(from: date)
     }
 }

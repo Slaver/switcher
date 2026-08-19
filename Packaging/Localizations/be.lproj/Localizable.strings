@@ -22,6 +22,9 @@
 "diag.required" = "патрабуецца";
 "diag.active" = "актыўныя";
 "diag.inactive" = "неактыўныя";
+"diag.about" = "Пра праграму";
+"diag.version" = "Версія";
+"diag.buildDate" = "Дата зборкі";
 
 /* Windows */
 "window.settingsTitle" = "Налады Switcher";
