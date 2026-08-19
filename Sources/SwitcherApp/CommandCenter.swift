@@ -188,12 +188,11 @@ public final class CommandCenter {
             fail("Convert selection: secure input active")
             return
         }
-        guard let (source, target) = sourceAndTargetLayouts() else {
+        guard let conversion = layoutConversion() else {
             fail("Convert selection: no source/target layout available")
             return
         }
-        let converter = LayoutTextConverter(source: source, target: target)
-        replaceSelectedText { converter.convert(text: $0) }
+        replaceSelectedText { conversion.converter.convert(text: $0) }
     }
 
     public func changeSelectionCase() {
@@ -237,25 +236,27 @@ public final class CommandCenter {
             fail("Convert text: secure input active")
             return
         }
-        guard let (source, target) = sourceAndTargetLayouts() else {
+        guard let conversion = layoutConversion() else {
             fail("Convert text: no source/target layout available")
             return
         }
-        let converter = LayoutTextConverter(source: source, target: target)
 
         // Convert only the last word; earlier words and any separator before it
         // stay untouched. A space typed right after the word is deleted together
         // with it and re-inserted after the replacement, preserving the caret.
+        //
+        // The buffer is intentionally kept across conversions: it holds physical
+        // key codes, so a repeat double-shift re-interprets the same word in the
+        // next layout in the cycle (the layout was switched after the last run).
         let (keys, trailingSeparatorCount) = buffer.lastWord
         let wordCount = keys.count
-        buffer = KeystrokeBuffer()
 
         guard wordCount > 0 else {
             Self.log.debug("Convert text: no recently typed text")
             return
         }
 
-        let convertedWord = converter.convert(keystrokes: keys)
+        let convertedWord = conversion.converter.convert(keystrokes: keys)
         guard !convertedWord.isEmpty else {
             fail("Convert text: produced empty replacement for \(wordCount) keystrokes")
             return
@@ -270,7 +271,17 @@ public final class CommandCenter {
             fail("Convert text: synthetic replacement failed")
             return
         }
-        Self.log.info("Converted \(wordCount) keystrokes -> \(replacement, privacy: .public)")
+
+        // Switch the input source to the converted layout so continued typing is
+        // in the right language. A repeat double-shift then targets the next
+        // layout in the cycle.
+        do {
+            _ = try inputSources.select(conversion.target)
+        } catch {
+            fail("Convert text: \(String(describing: error))")
+            return
+        }
+        Self.log.info("Converted \(wordCount) keystrokes -> \(replacement, privacy: .public); layout \(conversion.source.id, privacy: .public) -> \(conversion.target.id, privacy: .public)")
     }
 
     // MARK: - Helpers
@@ -280,17 +291,32 @@ public final class CommandCenter {
         NSSound.beep()
     }
 
-    private func sourceAndTargetLayouts() -> (source: KeyLayout, target: KeyLayout)? {
-        guard let current = inputSources.current,
-              let next = inputSources.next(after: current),
-              let source = keyLayout(for: current),
-              let target = keyLayout(for: next) else {
+    /// The current source, the next layout in the cycle, and a converter between
+    /// them. The target input source is retained so the caller can select it after
+    /// a conversion (continued typing then uses the converted layout).
+    private func layoutConversion() -> LayoutConversion? {
+        guard let source = inputSources.current,
+              let target = inputSources.next(after: source),
+              let sourceLayout = keyLayout(for: source),
+              let targetLayout = keyLayout(for: target) else {
             return nil
         }
-        return (source, target)
+        return LayoutConversion(
+            source: source,
+            target: target,
+            converter: LayoutTextConverter(source: sourceLayout, target: targetLayout)
+        )
     }
 
     private func keyLayout(for source: InputSource) -> KeyLayout? {
         (try? inputSources.translator(for: source))?.makeKeyLayout()
     }
+}
+
+/// A layout-cycle step: the layout to convert from, the layout to convert to
+/// (and select afterwards), and the converter between them.
+private struct LayoutConversion: Sendable {
+    let source: InputSource
+    let target: InputSource
+    let converter: LayoutTextConverter
 }
