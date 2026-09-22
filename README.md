@@ -40,9 +40,23 @@ SWITCHER_IDENTITY="Developer ID Application: You" \
 ```
 
 Notarization also needs `SWITCHER_NOTARY_PROFILE` (a `notarytool` keychain
-profile) and `SWITCHER_TEAM_ID`. For a distributable build, copy the resulting
-`dist/Switcher.app` to `/Applications` so launch-at-login and permissions bind
-to a stable path.
+profile) and `SWITCHER_TEAM_ID`. Install the resulting `dist/Switcher.app` as
+described below so launch-at-login and permissions bind to a stable path.
+
+## Install a local build
+
+Quit Switcher if it is already running (the keyboard icon in the menu bar),
+then copy the app into `/Applications`:
+
+```sh
+cp -R dist/Switcher.app /Applications/
+open /Applications/Switcher.app
+```
+
+On first launch, allow **Input Monitoring** and **Accessibility**. If macOS
+refuses to open the app, right-click `Switcher.app` and choose **Open**.
+
+Installing a downloaded release zip is covered in [`docs/INSTALL.md`](docs/INSTALL.md).
 
 Regenerate the icon after changing `scripts/make-icon.swift`:
 

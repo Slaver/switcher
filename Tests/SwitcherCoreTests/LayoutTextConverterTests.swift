@@ -85,3 +85,37 @@ private enum Fixture {
 
     #expect(converter.convert(keystrokes: keystrokes) == "б!")
 }
+
+@Test func selectionUsesTheCurrentLayoutWhenItRewritesTheText() {
+    let choice = SelectionLayoutConversion.best(
+        for: "pizza",
+        layouts: [Fixture.english, Fixture.russian],
+        preferredSourceIndex: 0
+    )
+
+    #expect(choice?.text == "зшяяф")
+    #expect(choice?.sourceIndex == 0)
+    #expect(choice?.targetIndex == 1)
+}
+
+@Test func selectionUsesTheOtherLayoutWhenTheCurrentOneDoesNotMatch() {
+    let choice = SelectionLayoutConversion.best(
+        for: "зшяяф!",
+        layouts: [Fixture.english, Fixture.russian],
+        preferredSourceIndex: 0
+    )
+
+    #expect(choice?.text == "pizza!")
+    #expect(choice?.sourceIndex == 1)
+    #expect(choice?.targetIndex == 0)
+}
+
+@Test func selectionConversionReturnsNilWhenNoLayoutMatches() {
+    let choice = SelectionLayoutConversion.best(
+        for: "123!",
+        layouts: [Fixture.english, Fixture.russian],
+        preferredSourceIndex: 0
+    )
+
+    #expect(choice == nil)
+}

@@ -118,17 +118,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// While a window is open, present the app as a regular app (Dock icon and
     /// Cmd-Tab presence) so its window can be found again after switching away.
     /// With no window open, revert to a pure menu-bar agent.
-    private func updateActivationPolicy() {
-        let hasVisibleWindow = (settingsWindow?.isVisible == true) || (onboardingWindow?.isVisible == true)
+    ///
+    /// `closing` is excluded: during `windowWillClose` that window is still
+    /// visible, but it is about to go away. The policy must be updated then,
+    /// while a window still exists. Calling `setActivationPolicy(.accessory)`
+    /// on a later turn, after the last window has closed, terminates the app.
+    private func updateActivationPolicy(closing: NSWindow? = nil) {
+        let hasVisibleWindow = [settingsWindow, onboardingWindow].contains { window in
+            guard let window, window !== closing else { return false }
+            return window.isVisible
+        }
         NSApp.setActivationPolicy(hasVisibleWindow ? .regular : .accessory)
     }
 
     func windowWillClose(_ notification: Notification) {
-        // Defer one turn so the closing window's isVisible has already flipped.
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                self?.updateActivationPolicy()
-            }
-        }
+        updateActivationPolicy(closing: notification.object as? NSWindow)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
     }
 }

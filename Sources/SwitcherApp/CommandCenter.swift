@@ -32,6 +32,8 @@ public final class CommandCenter {
     private var recognizer = HotkeyRecognizer()
     private var eventTap: EventTap?
     private var tapRetryTimer: Timer?
+    /// Retained for the lifetime of the command center; releasing it removes the monitor.
+    private var mouseDownMonitor: Any?
 
     /// When non-nil, events are forwarded here (hotkey recording in Settings)
     /// instead of being treated as hotkeys or buffer input.
@@ -46,13 +48,25 @@ public final class CommandCenter {
     public func start() {
         recognizer = HotkeyRecognizer(settings: settingsStore.load().hotkeys)
 
-        NotificationCenter.default.addObserver(
+        // Posted on the workspace center, not NotificationCenter.default.
+        // Observing the wrong center left the previous app's phrase in the buffer.
+        NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.resetBuffer(after: .applicationChanged)
+            }
+        }
+
+        if mouseDownMonitor == nil {
+            mouseDownMonitor = NSEvent.addGlobalMonitorForEvents(
+                matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    self?.resetBuffer(after: .mouseClick)
+                }
             }
         }
 
@@ -137,7 +151,11 @@ public final class CommandCenter {
             if PhysicalKeyCode.returnKeyCodes.contains(event.keyCode) {
                 resetBuffer(after: .carriageReturn)
             } else if !PhysicalKeyCode.modifierKeyCodes.contains(event.keyCode) {
-                buffer.record(Keystroke(keyCode: event.keyCode, modifiers: event.modifiers))
+                buffer.record(Keystroke(
+                    keyCode: event.keyCode,
+                    modifiers: event.modifiers,
+                    timestamp: event.timestamp
+                ))
             }
         default:
             break
@@ -151,8 +169,27 @@ public final class CommandCenter {
     private func run(_ command: HotkeyCommand) {
         switch command {
         case .cycleLayout: cycleLayout()
-        case .convertText: convertJustTypedText()
-        case .changeSelectionCase: changeSelectionCase()
+        case .convertText: convertTextFromHotkey()
+        case .changeSelectionCase: changeSelectionCase(waitForFocus: false)
+        }
+    }
+
+    /// The convert hotkey edits the selection when there is one, and the
+    /// just-typed word otherwise.
+    ///
+    /// A mouse or arrow selection clears the keystroke buffer, and some editors
+    /// hide the selection from Accessibility while still copying it. Case change
+    /// always goes through that copy fallback; conversion has to as well, or
+    /// Shift+Shift silently does nothing on a selection.
+    private func convertTextFromHotkey() {
+        guard !SecureInput.isActive else {
+            fail("Convert text: secure input active")
+            return
+        }
+        if textReplacement.hasNonEmptySelection || buffer.lastWord.keystrokes.isEmpty {
+            convertSelectedText(waitForFocus: false, switchLayoutAfterward: true, onNoSelection: {})
+        } else {
+            convertJustTypedText()
         }
     }
 
@@ -184,49 +221,145 @@ public final class CommandCenter {
     }
 
     public func convertSelectedText() {
+        convertSelectedText(waitForFocus: true, switchLayoutAfterward: false, onNoSelection: nil)
+    }
+
+    /// - `waitForFocus`: menu commands wait until the status menu closes and the
+    ///   previous app is focused again. Hotkeys run immediately.
+    /// - `switchLayoutAfterward`: the convert hotkey selects the layout the text
+    ///   was converted into, so a repeat press cycles the same selection.
+    /// - `onNoSelection`: called when neither Accessibility nor the clipboard has
+    ///   a selection. The hotkey passes an empty handler so a bare caret does not
+    ///   beep; the menu leaves it nil and reports failure.
+    private func convertSelectedText(
+        waitForFocus: Bool,
+        switchLayoutAfterward: Bool,
+        onNoSelection: (@MainActor () -> Void)?
+    ) {
         guard !SecureInput.isActive else {
             fail("Convert selection: secure input active")
             return
         }
-        guard let conversion = layoutConversion() else {
+        let pairs = enabledLayouts()
+        guard pairs.count >= 2 else {
             fail("Convert selection: no source/target layout available")
             return
         }
-        replaceSelectedText { conversion.converter.convert(text: $0) }
+        let layouts = pairs.map(\.layout)
+        let preferredSourceIndex = inputSources.current.flatMap { current in
+            pairs.firstIndex { $0.source.id == current.id }
+        }
+        let chosenTargetID = LayoutTargetBox()
+
+        replaceSelectedText(
+            waitForFocus: waitForFocus,
+            transform: { text in
+                guard let choice = SelectionLayoutConversion.best(
+                    for: text,
+                    layouts: layouts,
+                    preferredSourceIndex: preferredSourceIndex
+                ) else {
+                    return text
+                }
+                chosenTargetID.value = pairs[choice.targetIndex].source.id
+                return choice.text
+            },
+            onSuccess: { [weak self] in
+                guard let self else { return }
+                // The caret is no longer inside the tracked keystroke run.
+                self.buffer.reset(after: .focusChanged)
+                guard switchLayoutAfterward, let targetID = chosenTargetID.value,
+                      let target = self.inputSources.sources.first(where: { $0.id == targetID }) else {
+                    return
+                }
+                do {
+                    _ = try self.inputSources.select(target)
+                } catch {
+                    self.fail("Convert selection: \(String(describing: error))")
+                }
+            },
+            onNoSelection: onNoSelection
+        )
+    }
+
+    private func enabledLayouts() -> [(source: InputSource, layout: KeyLayout)] {
+        inputSources.sources.compactMap { source in
+            guard let layout = keyLayout(for: source) else { return nil }
+            return (source, layout)
+        }
     }
 
     public func changeSelectionCase() {
+        changeSelectionCase(waitForFocus: true)
+    }
+
+    private func changeSelectionCase(waitForFocus: Bool) {
         guard !SecureInput.isActive else {
             fail("Change selection case: secure input active")
             return
         }
         let transformer = LetterCaseTransformer()
-        replaceSelectedText { transformer.transform($0, using: .toggled) }
+        replaceSelectedText(waitForFocus: waitForFocus, transform: { transformer.transform($0, using: .toggled) })
     }
 
     /// Tries direct Accessibility replacement first, then falls back to a
     /// copy/transform/paste round-trip for apps that don't expose AX selection.
     ///
-    /// The work is delayed briefly so a menu-triggered command runs after the
-    /// status-menu closes and the previously-focused app regains focus.
-    private func replaceSelectedText(_ transform: @escaping @Sendable (String) -> String) {
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(250))
+    /// Menu commands pass `waitForFocus` so the work runs after the status menu
+    /// closes and the previously focused app regains focus. Hotkeys do not wait.
+    private func replaceSelectedText(
+        waitForFocus: Bool,
+        transform: @escaping @Sendable (String) -> String,
+        onSuccess: (@MainActor () -> Void)? = nil,
+        onNoSelection: (@MainActor () -> Void)? = nil
+    ) {
+        let apply = {
+            self.applySelectionReplacement(transform: transform, onSuccess: onSuccess, onNoSelection: onNoSelection)
+        }
+        if waitForFocus {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                apply()
+            }
+        } else {
+            apply()
+        }
+    }
 
-            do {
-                _ = try textReplacement.replaceSelectedText { transform($0) }
-            } catch TextReplacementError.secureInputActive {
-                fail("Secure input active")
-            } catch {
-                Self.log.info("AX selection replace failed (\(String(describing: error), privacy: .public)); falling back to clipboard")
-                SyntheticTextInserter.replaceSelectedText(using: transform) { [weak self] success in
-                    guard let self else { return }
-                    if success {
-                        Self.log.info("Clipboard selection replacement succeeded")
-                    } else {
-                        self.fail("Selection replacement failed")
-                    }
-                }
+    private func applySelectionReplacement(
+        transform: @escaping @Sendable (String) -> String,
+        onSuccess: (@MainActor () -> Void)?,
+        onNoSelection: (@MainActor () -> Void)?
+    ) {
+        do {
+            _ = try textReplacement.replaceSelectedText { transform($0) }
+            onSuccess?()
+        } catch TextReplacementError.secureInputActive {
+            fail("Secure input active")
+        } catch TextReplacementError.noSelection {
+            fallbackToClipboard(transform: transform, onSuccess: onSuccess, onFailure: onNoSelection)
+        } catch {
+            Self.log.info("AX selection replace failed (\(String(describing: error), privacy: .public)); falling back to clipboard")
+            fallbackToClipboard(transform: transform, onSuccess: onSuccess, onFailure: nil)
+        }
+    }
+
+    /// `onFailure` replaces the beep when the caller knows an empty selection is
+    /// not an error (the convert hotkey probing an editor that hides AX text).
+    private func fallbackToClipboard(
+        transform: @escaping @Sendable (String) -> String,
+        onSuccess: (@MainActor () -> Void)?,
+        onFailure: (@MainActor () -> Void)?
+    ) {
+        SyntheticTextInserter.replaceSelectedText(using: transform) { [weak self] success in
+            guard let self else { return }
+            if success {
+                Self.log.info("Clipboard selection replacement succeeded")
+                onSuccess?()
+            } else if let onFailure {
+                onFailure()
+            } else {
+                self.fail("Selection replacement failed")
             }
         }
     }
@@ -241,9 +374,11 @@ public final class CommandCenter {
             return
         }
 
-        // Convert only the last word; earlier words and any separator before it
-        // stay untouched. A space typed right after the word is deleted together
-        // with it and re-inserted after the replacement, preserving the caret.
+        // Convert only the last word of the phrase still being typed. A space
+        // or a pause of a couple of seconds ends that phrase, so an earlier
+        // field — including one in another app — is left untouched. A space
+        // typed right after the word is deleted together with it and
+        // re-inserted after the replacement, preserving the caret.
         //
         // The buffer is intentionally kept across conversions: it holds physical
         // key codes, so a repeat double-shift re-interprets the same word in the
@@ -319,4 +454,11 @@ private struct LayoutConversion: Sendable {
     let source: InputSource
     let target: InputSource
     let converter: LayoutTextConverter
+}
+
+/// The layout a selection conversion picked, written from the transform and read
+/// after the replacement succeeds. A class so the sendable transform can publish
+/// the choice without capturing `CommandCenter`.
+private final class LayoutTargetBox: @unchecked Sendable {
+    var value: String?
 }

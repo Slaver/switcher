@@ -23,6 +23,15 @@ public struct TextReplacementService: Sendable {
         self.isSecureInputActive = isSecureInputActive
     }
 
+    /// Whether the focused control has a selection the convert hotkey should
+    /// retarget. Empty and unavailable selections fall through to just-typed text.
+    /// Secure input is reported as no selection so a password is never read.
+    public var hasNonEmptySelection: Bool {
+        if isSecureInputActive() { return false }
+        guard let selected = editor.selectedText else { return false }
+        return !selected.isEmpty
+    }
+
     /// Transforms and replaces the current selection in place.
     public func replaceSelectedText(with transform: (String) -> String) throws -> String {
         try ensureEditable()

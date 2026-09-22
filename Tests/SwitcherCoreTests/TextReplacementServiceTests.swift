@@ -37,6 +37,27 @@ private final class FakeTextEditor: TextEditor, @unchecked Sendable {
     #expect(editor.replacedWith == ["ЗШЯФ"])
 }
 
+@Test func hasNonEmptySelectionRequiresReadableText() {
+    let editor = FakeTextEditor()
+    let service = TextReplacementService(editor: editor)
+
+    #expect(service.hasNonEmptySelection == false)
+
+    editor.selectedText = ""
+    #expect(service.hasNonEmptySelection == false)
+
+    editor.selectedText = "ghbdtn"
+    #expect(service.hasNonEmptySelection)
+}
+
+@Test func secureInputHidesTheSelection() {
+    let editor = FakeTextEditor()
+    editor.selectedText = "secret"
+    let service = TextReplacementService(editor: editor, isSecureInputActive: { true })
+
+    #expect(service.hasNonEmptySelection == false)
+}
+
 @Test func throwsWhenNothingIsSelected() {
     let editor = FakeTextEditor() // selectedText == nil
     let service = TextReplacementService(editor: editor)

@@ -34,3 +34,66 @@ public struct LayoutTextConverter: Equatable, Sendable {
         return target.character(for: keyCode, shifted: shifted) ?? character
     }
 }
+
+/// Which pair of layouts rewrites a selected string. Selection has no keystroke
+/// history, so the characters may belong to the current layout or to another one.
+public struct SelectionLayoutConversion: Equatable, Sendable {
+    public let text: String
+    public let sourceIndex: Int
+    public let targetIndex: Int
+
+    /// The pair that changes the most characters.
+    ///
+    /// When `preferredSourceIndex` can itself rewrite the text, that direction
+    /// wins: it is the current layout cycling forward, which is what a repeat
+    /// hotkey press should do. Otherwise the text was typed in a different
+    /// layout, and the pair that actually changes it is used. Returns nil when
+    /// every layout leaves the text untouched.
+    public static func best(
+        for text: String,
+        layouts: [KeyLayout],
+        preferredSourceIndex: Int? = nil
+    ) -> SelectionLayoutConversion? {
+        guard layouts.count >= 2, !text.isEmpty else { return nil }
+
+        if let preferredSourceIndex,
+           layouts.indices.contains(preferredSourceIndex) {
+            let preferredTarget = (preferredSourceIndex + 1) % layouts.count
+            if let converted = changed(text, from: layouts[preferredSourceIndex], to: layouts[preferredTarget]) {
+                return SelectionLayoutConversion(
+                    text: converted,
+                    sourceIndex: preferredSourceIndex,
+                    targetIndex: preferredTarget
+                )
+            }
+        }
+
+        var best: (conversion: SelectionLayoutConversion, changed: Int)?
+        for source in layouts.indices {
+            for target in layouts.indices where source != target {
+                guard let converted = changed(text, from: layouts[source], to: layouts[target]) else { continue }
+                let changedCount = zip(text, converted).reduce(into: 0) { count, pair in
+                    if pair.0 != pair.1 { count += 1 }
+                }
+                let candidate = SelectionLayoutConversion(
+                    text: converted,
+                    sourceIndex: source,
+                    targetIndex: target
+                )
+                if let current = best {
+                    if changedCount > current.changed {
+                        best = (candidate, changedCount)
+                    }
+                } else {
+                    best = (candidate, changedCount)
+                }
+            }
+        }
+        return best?.conversion
+    }
+
+    private static func changed(_ text: String, from source: KeyLayout, to target: KeyLayout) -> String? {
+        let converted = LayoutTextConverter(source: source, target: target).convert(text: text)
+        return converted == text ? nil : converted
+    }
+}
