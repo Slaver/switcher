@@ -10,26 +10,51 @@ public enum HotkeyCommand: Equatable, Sendable {
 ///
 /// - `modifierChord` fires once when the exact modifier combination becomes
 ///   active (edge-triggered on a modifier press, never on release).
-/// - `modifierSequence` fires when one modifier is pressed `count` times within
-///   `maximumInterval` between consecutive presses. A non-modifier key press, a
-///   different modifier, or an expired interval cancels the pending sequence.
+/// - `modifierSequence` fires after `count` quick press-and-release taps of the
+///   same modifier, each held no longer than `maximumTapDuration` and separated
+///   by a gap no longer than `min(configuredMaximumInterval, maximumTapGap)`.
+///   Holding the modifier, pausing too long between taps, pressing another key
+///   or modifier, or cancelling (e.g. on a mouse click) aborts the sequence.
 /// - Synthetic events are ignored so the app's own injected events never
 ///   retrigger a hotkey.
 public struct HotkeyRecognizer: Sendable {
+    /// Maximum time a single modifier press may be held and still count as a
+    /// tap rather than a hold (e.g. holding Ctrl before a shortcut or click).
+    public static let defaultMaximumTapDuration: Duration = .milliseconds(220)
+
+    /// Maximum gap between releasing one tap and pressing the next. Caps wider
+    /// intervals from older saved settings so unrelated presses never fire.
+    public static let defaultMaximumTapGap: Duration = .milliseconds(250)
+
     private struct SequenceState: Sendable {
         let key: ModifierKey
         let count: Int
-        let maximumInterval: Duration
-        var presses: Int
-        var lastPressInstant: ContinuousClock.Instant?
+        let maximumGap: Duration
+        var completedTaps: Int
+        var pressInstant: ContinuousClock.Instant?
+        var lastReleaseInstant: ContinuousClock.Instant?
     }
 
     private let settings: HotkeySettings
+    private let maximumTapDuration: Duration
+    private let maximumTapGap: Duration
     private var activeModifiers: KeyboardModifiers = []
     private var sequence: SequenceState?
 
-    public init(settings: HotkeySettings = HotkeySettings()) {
+    public init(
+        settings: HotkeySettings = HotkeySettings(),
+        maximumTapDuration: Duration = defaultMaximumTapDuration,
+        maximumTapGap: Duration = defaultMaximumTapGap
+    ) {
         self.settings = settings
+        self.maximumTapDuration = maximumTapDuration
+        self.maximumTapGap = maximumTapGap
+    }
+
+    /// Cancels any in-progress modifier tap sequence (for example after a mouse
+    /// click such as Ctrl+Click or an application switch).
+    public mutating func cancelPendingSequence() {
+        sequence = nil
     }
 
     public mutating func process(_ event: KeyEvent) -> HotkeyCommand? {
@@ -52,9 +77,15 @@ public struct HotkeyRecognizer: Sendable {
         let previous = activeModifiers
         activeModifiers = event.modifiers
         let added = activeModifiers.subtracting(previous)
-        let changed = added.union(previous.subtracting(activeModifiers))
+        let removed = previous.subtracting(activeModifiers)
+        let changed = added.union(removed)
 
-        if let command = advanceSequence(added: added, changed: changed, timestamp: event.timestamp) {
+        if let command = advanceSequence(
+            added: added,
+            removed: removed,
+            changed: changed,
+            timestamp: event.timestamp
+        ) {
             return command
         }
 
@@ -69,30 +100,69 @@ public struct HotkeyRecognizer: Sendable {
 
     private mutating func advanceSequence(
         added: KeyboardModifiers,
+        removed: KeyboardModifiers,
         changed: KeyboardModifiers,
         timestamp: ContinuousClock.Instant
     ) -> HotkeyCommand? {
         if var current = sequence {
-            if let last = current.lastPressInstant, timestamp - last > current.maximumInterval {
+            let target = KeyboardModifiers(current.key)
+
+            if !changed.subtracting(target).isEmpty {
+                // Another modifier was pressed or released: abort the current
+                // sequence, but allow a clean standalone press of a different
+                // sequence modifier to start its own sequence below.
                 sequence = nil
-            } else if added.contains(KeyboardModifiers(current.key)) {
-                current.presses += 1
-                current.lastPressInstant = timestamp
-                if current.presses >= current.count {
+            } else if removed.contains(target) {
+                guard let pressedAt = current.pressInstant,
+                      timestamp - pressedAt <= maximumTapDuration else {
+                    sequence = nil
+                    return nil
+                }
+                current.pressInstant = nil
+                current.completedTaps += 1
+                current.lastReleaseInstant = timestamp
+                if current.completedTaps >= current.count {
                     sequence = nil
                     return command(forSequence: current.key)
                 }
                 sequence = current
-            } else if !changed.subtracting(KeyboardModifiers(current.key)).isEmpty {
-                sequence = nil
+                return nil
+            } else if added.contains(target) {
+                guard activeModifiers == target else {
+                    sequence = nil
+                    return nil
+                }
+                if let releasedAt = current.lastReleaseInstant,
+                   timestamp - releasedAt <= current.maximumGap {
+                    current.pressInstant = timestamp
+                    current.lastReleaseInstant = nil
+                    sequence = current
+                } else {
+                    // Gap expired: treat this press as the first tap of a fresh sequence.
+                    sequence = SequenceState(
+                        key: current.key,
+                        count: current.count,
+                        maximumGap: current.maximumGap,
+                        completedTaps: 0,
+                        pressInstant: timestamp,
+                        lastReleaseInstant: nil
+                    )
+                }
+                return nil
+            } else {
+                return nil
             }
-        } else if let config = sequenceHotkeys.first(where: { added.contains(KeyboardModifiers($0.key)) }) {
+        }
+
+        if !added.isEmpty,
+           let config = sequenceHotkeys.first(where: { activeModifiers == KeyboardModifiers($0.key) }) {
             sequence = SequenceState(
                 key: config.key,
                 count: config.count,
-                maximumInterval: config.maximumInterval,
-                presses: 1,
-                lastPressInstant: timestamp
+                maximumGap: min(config.maximumInterval, maximumTapGap),
+                completedTaps: 0,
+                pressInstant: timestamp,
+                lastReleaseInstant: nil
             )
         }
         return nil

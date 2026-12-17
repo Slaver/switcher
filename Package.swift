@@ -23,5 +23,6 @@ let package = Package(
         .testTarget(name: "SwitcherCoreTests", dependencies: ["SwitcherCore"]),
         .testTarget(name: "SwitcherInputSourcesTests", dependencies: ["SwitcherInputSources"]),
         .testTarget(name: "SwitcherEventTapTests", dependencies: ["SwitcherEventTap"]),
+        .testTarget(name: "SwitcherAccessibilityTests", dependencies: ["SwitcherAccessibility"]),
     ]
 )

@@ -29,6 +29,7 @@ public final class CommandCenter {
     )
 
     private var buffer = KeystrokeBuffer()
+    private var lastFocus: AXFocusIdentity?
     private var recognizer = HotkeyRecognizer()
     private var eventTap: EventTap?
     private var tapRetryTimer: Timer?
@@ -57,6 +58,16 @@ public final class CommandCenter {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.resetBuffer(after: .applicationChanged)
+            }
+        }
+
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.resetBuffer(after: .focusChanged)
             }
         }
 
@@ -151,11 +162,16 @@ public final class CommandCenter {
             if PhysicalKeyCode.returnKeyCodes.contains(event.keyCode) {
                 resetBuffer(after: .carriageReturn)
             } else if !PhysicalKeyCode.modifierKeyCodes.contains(event.keyCode) {
+                let focus = AXFocusIdentity.current()
+                if let focus, let lastFocus, focus.hasChanged(comparedTo: lastFocus) {
+                    resetBuffer(after: .focusChanged)
+                }
                 buffer.record(Keystroke(
                     keyCode: event.keyCode,
                     modifiers: event.modifiers,
                     timestamp: event.timestamp
                 ))
+                lastFocus = buffer.isEmpty ? nil : (focus ?? lastFocus)
             }
         default:
             break
@@ -186,6 +202,7 @@ public final class CommandCenter {
             fail("Convert text: secure input active")
             return
         }
+        resetBufferIfFocusChanged()
         if textReplacement.hasNonEmptySelection || buffer.lastWord.keystrokes.isEmpty {
             convertSelectedText(waitForFocus: false, switchLayoutAfterward: true, onNoSelection: {})
         } else {
@@ -193,8 +210,17 @@ public final class CommandCenter {
         }
     }
 
+    private func resetBufferIfFocusChanged() {
+        guard let lastFocus, let current = AXFocusIdentity.current() else { return }
+        if current.hasChanged(comparedTo: lastFocus) {
+            resetBuffer(after: .focusChanged)
+        }
+    }
+
     private func resetBuffer(after boundary: KeystrokeBoundary) {
         buffer.reset(after: boundary)
+        lastFocus = nil
+        recognizer.cancelPendingSequence()
     }
 
     // MARK: - Commands (menu items and hotkeys both reach these)
@@ -214,6 +240,7 @@ public final class CommandCenter {
         }
         do {
             _ = try inputSources.select(next)
+            resetBuffer(after: .layoutChanged)
             Self.log.info("Layout \(current.id, privacy: .public) -> \(next.id, privacy: .public)")
         } catch {
             fail("Cycle layout: \(String(describing: error))")
@@ -267,7 +294,7 @@ public final class CommandCenter {
             onSuccess: { [weak self] in
                 guard let self else { return }
                 // The caret is no longer inside the tracked keystroke run.
-                self.buffer.reset(after: .focusChanged)
+                self.resetBuffer(after: .focusChanged)
                 guard switchLayoutAfterward, let targetID = chosenTargetID.value,
                       let target = self.inputSources.sources.first(where: { $0.id == targetID }) else {
                     return
@@ -369,6 +396,7 @@ public final class CommandCenter {
             fail("Convert text: secure input active")
             return
         }
+        resetBufferIfFocusChanged()
         guard let conversion = layoutConversion() else {
             fail("Convert text: no source/target layout available")
             return

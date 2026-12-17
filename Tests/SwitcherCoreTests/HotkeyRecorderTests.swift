@@ -63,7 +63,7 @@ private func keyDown(
     #expect(recorder.process(flags([], at: 100)) == nil)
     #expect(
         recorder.process(flags(.shift, at: 200))
-            == .modifierSequence(key: .shift, count: 2, maximumInterval: .milliseconds(500))
+            == .modifierSequence(key: .shift, count: 2, maximumInterval: .milliseconds(250))
     )
 }
 
