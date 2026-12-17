@@ -18,13 +18,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         commandCenter.start()
 
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        let toolTip = String(localized: "status.tooltip", defaultValue: "Switcher")
+        let accessibilityLabel = String(localized: "status.tooltip", defaultValue: "Switcher")
         if let button = statusItem.button {
             // SF Symbols are vector, so the glyph stays crisp on Retina, and it
             // is a template image, so the system tints it for light/dark menu bar.
-            button.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: toolTip)
+            button.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: accessibilityLabel)
             button.imagePosition = .imageOnly
-            button.toolTip = toolTip
+            // Intentionally leave `button.toolTip` unset: AppKit's NSToolTipManager
+            // can orphan NSStatusBarButton tooltips at the current cursor position
+            // across all windows until the status item is clicked again.
         }
         statusItem.menu = buildMenu()
         self.statusItem = statusItem
