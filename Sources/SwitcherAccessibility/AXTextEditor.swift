@@ -37,17 +37,48 @@ public struct AXTextEditor: TextEditor {
     @discardableResult
     public func replaceSelectedText(with text: String) -> Bool {
         guard let element = focusedElement else { return false }
+        // Web inputs (`<input>`, `<textarea>`, `contenteditable` inside an
+        // `AXWebArea`) either ignore AX attribute writes or bypass DOM/JS
+        // input events. Hand them off to the clipboard/menu fallback instead.
+        guard !isInWebContent(element) else { return false }
 
         if isSettable(kAXSelectedTextAttribute, in: element) {
             return AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success
-        }
-        if isSettable(kAXValueAttribute, in: element) {
-            return AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString) == .success
         }
         return false
     }
 
     // MARK: - Helpers
+
+    private func isInWebContent(_ element: AXUIElement) -> Bool {
+        if hasAttribute("AXDOMClassList", in: element) || hasAttribute("AXDOMIdentifier", in: element) {
+            return true
+        }
+        var current: AXUIElement? = element
+        for _ in 0..<128 {
+            guard let node = current else { return false }
+            if stringValue(of: kAXRoleAttribute, in: node) == "AXWebArea" {
+                return true
+            }
+            current = parentElement(of: node)
+        }
+        return false
+    }
+
+    private func parentElement(of element: AXUIElement) -> AXUIElement? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &value) == .success,
+              let value,
+              CFGetTypeID(value) == AXUIElementGetTypeID() else {
+            return nil
+        }
+        return (value as! AXUIElement)
+    }
+
+    private func hasAttribute(_ attribute: String, in element: AXUIElement) -> Bool {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
+    }
 
     private var selectionRange: CFRange? {
         guard let element = focusedElement else { return nil }

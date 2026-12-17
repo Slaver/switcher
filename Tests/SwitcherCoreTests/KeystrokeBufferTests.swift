@@ -26,10 +26,27 @@ import Testing
     #expect(buffer.keystrokes.first?.keyCode == PhysicalKeyCode(rawValue: 4))
 }
 
+@Test func shortcutChordClearsPreviouslyBufferedText() {
+    let shortcutModifiers: [KeyboardModifiers] = [.command, .control, .function, [.command, .shift]]
+
+    for modifiers in shortcutModifiers {
+        var buffer = KeystrokeBuffer()
+        buffer.record(Keystroke(keyCode: PhysicalKeyCode(rawValue: 1)))
+        buffer.record(Keystroke(keyCode: PhysicalKeyCode(rawValue: 2)))
+        // Switching windows/tabs (Cmd+~, Ctrl+Tab) or pasting (Cmd+V) must drop earlier text.
+        buffer.record(Keystroke(keyCode: PhysicalKeyCode(rawValue: 50), modifiers: modifiers))
+        #expect(buffer.isEmpty, "shortcut with \(modifiers) should clear the buffer")
+
+        buffer.record(Keystroke(keyCode: PhysicalKeyCode(rawValue: 3)))
+        #expect(keyCodes(buffer.keystrokes) == [3])
+    }
+}
+
 @Test func clearsOnEveryHardBoundary() {
     let boundaries: [KeystrokeBoundary] = [
         .applicationChanged,
         .focusChanged,
+        .layoutChanged,
         .mouseClick,
         .carriageReturn,
         .secureInput,

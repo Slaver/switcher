@@ -22,6 +22,7 @@ public struct Keystroke: Hashable, Sendable {
 public enum KeystrokeBoundary: Sendable {
     case applicationChanged
     case focusChanged
+    case layoutChanged
     case mouseClick
     case carriageReturn
     case secureInput
@@ -52,12 +53,16 @@ public struct KeystrokeBuffer: Sendable {
     /// case and alternate characters.
     private static let shortcutModifiers: KeyboardModifiers = [.command, .control, .function]
 
-    /// Records a text-producing keystroke. Backspace removes the previous
-    /// keystroke (as it removes the previous character in the document), and
+    /// Records a text-producing keystroke. Shortcut chords (`Cmd`, `Ctrl`, `Fn`)
+    /// clear the buffer because they switch windows/tabs, paste, or move focus;
+    /// Backspace removes the previous keystroke (mirroring the document), and
     /// navigation/editing keys clear the buffer because they move the caret out
     /// of the tracked run.
     public mutating func record(_ keystroke: Keystroke) {
-        guard keystroke.modifiers.isDisjoint(with: Self.shortcutModifiers) else { return }
+        if !keystroke.modifiers.isDisjoint(with: Self.shortcutModifiers) {
+            keystrokes.removeAll()
+            return
+        }
 
         // A pause means the buffered characters belong to an earlier phrase.
         // Drop them before applying backspace or appending, so a delete in the

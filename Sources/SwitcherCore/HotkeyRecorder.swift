@@ -8,6 +8,7 @@
 ///   within `maximumInterval` (e.g. tap ⇧ twice).
 public struct HotkeyRecorder: Sendable {
     public let maximumInterval: Duration
+    public let recordedSequenceInterval: Duration
 
     private var held: KeyboardModifiers = []
     private var peakHeld: KeyboardModifiers = []
@@ -15,8 +16,12 @@ public struct HotkeyRecorder: Sendable {
     private var sequenceCount = 0
     private var lastSequenceInstant: ContinuousClock.Instant?
 
-    public init(maximumInterval: Duration = .milliseconds(500)) {
+    public init(
+        maximumInterval: Duration = .milliseconds(500),
+        recordedSequenceInterval: Duration = HotkeyRecognizer.defaultMaximumTapGap
+    ) {
         self.maximumInterval = maximumInterval
+        self.recordedSequenceInterval = recordedSequenceInterval
     }
 
     public mutating func process(_ event: KeyEvent) -> Hotkey? {
@@ -68,7 +73,7 @@ public struct HotkeyRecorder: Sendable {
                 let sequence = Hotkey.modifierSequence(
                     key: key,
                     count: sequenceCount,
-                    maximumInterval: maximumInterval
+                    maximumInterval: recordedSequenceInterval
                 )
                 reset()
                 return sequence

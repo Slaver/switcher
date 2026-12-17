@@ -18,11 +18,14 @@ DIST="$ROOT/dist"
 APP="$DIST/Switcher.app"
 IDENTITY="${SWITCHER_IDENTITY:-}"
 if [[ -z "$IDENTITY" ]]; then
-    # Prefer the local self-signed "Switcher Dev" identity so rebuilds keep a
-    # stable signature (and therefore stable TCC permissions); fall back to
-    # ad-hoc when it isn't present on this machine.
-    if security find-identity -v -p codesigning 2>/dev/null | grep -qiF '"Switcher Dev"'; then
+    # Prefer a stable local signing identity ("Switcher Dev" or "Apple
+    # Development") so rebuilds keep the same Designated Requirement and macOS
+    # does not reset TCC permissions; fall back to ad-hoc only when none exist.
+    IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+    if grep -qiF '"Switcher Dev"' <<< "$IDENTITIES"; then
         IDENTITY="Switcher Dev"
+    elif APPLE_DEV="$(grep -m1 -oE '"Apple Development: [^"]+"' <<< "$IDENTITIES" | tr -d '"')" && [[ -n "$APPLE_DEV" ]]; then
+        IDENTITY="$APPLE_DEV"
     else
         IDENTITY="-"
     fi
@@ -39,28 +42,38 @@ if [[ ! -x "$EXECUTABLE" ]]; then
     exit 1
 fi
 
-echo "==> Assembling $APP"
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+# Stage, sign, and verify outside the repo directory so iCloud Drive / Finder
+# cannot inject com.apple.FinderInfo xattrs into the bundle mid-sign.
+STAGE_DIR="$(mktemp -d)"
+trap 'rm -rf "$STAGE_DIR"' EXIT
+STAGE_APP="$STAGE_DIR/Switcher.app"
 
-cp "$EXECUTABLE" "$APP/Contents/MacOS/SwitcherApp"
-cp "$ROOT/Packaging/Info.plist" "$APP/Contents/Info.plist"
-cp "$ROOT/Packaging/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-printf 'APPL????' > "$APP/Contents/PkgInfo"
+echo "==> Assembling $APP"
+mkdir -p "$STAGE_APP/Contents/MacOS" "$STAGE_APP/Contents/Resources"
+
+cp "$EXECUTABLE" "$STAGE_APP/Contents/MacOS/SwitcherApp"
+cp "$ROOT/Packaging/Info.plist" "$STAGE_APP/Contents/Info.plist"
+cp "$ROOT/Packaging/AppIcon.icns" "$STAGE_APP/Contents/Resources/AppIcon.icns"
+printf 'APPL????' > "$STAGE_APP/Contents/PkgInfo"
 
 # Localizations (en relies on the in-source defaultValue, ru/be ship here).
 if [[ -d "$ROOT/Packaging/Localizations" ]]; then
-    cp -R "$ROOT/Packaging/Localizations/." "$APP/Contents/Resources/"
+    cp -R "$ROOT/Packaging/Localizations/." "$STAGE_APP/Contents/Resources/"
 fi
+
+xattr -cr "$STAGE_APP"
 
 echo "==> Signing (identity: $IDENTITY)"
 codesign --force --options runtime \
     --sign "$IDENTITY" \
     --entitlements "$ROOT/Packaging/Switcher.entitlements" \
-    "$APP"
+    "$STAGE_APP"
 
 echo "==> Verifying signature"
-codesign --verify --deep --strict --verbose=2 "$APP"
+codesign --verify --deep --strict --verbose=2 "$STAGE_APP"
+
+mkdir -p "$APP"
+rsync -a --delete "$STAGE_APP/" "$APP/"
 
 if [[ "$NOTARIZE" == "--notarize" ]]; then
     if [[ -z "${SWITCHER_NOTARY_PROFILE:-}" ]]; then

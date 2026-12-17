@@ -58,7 +58,8 @@ private func keyDown(
 
     #expect(recognizer.process(flags(.shift, at: 0)) == nil)
     #expect(recognizer.process(flags([], at: 100)) == nil)
-    #expect(recognizer.process(flags(.shift, at: 200)) == .convertText)
+    #expect(recognizer.process(flags(.shift, at: 200)) == nil)
+    #expect(recognizer.process(flags([], at: 280)) == .convertText)
 }
 
 @Test func doubleShiftDoesNotFireWhenTooSlow() {
@@ -66,8 +67,98 @@ private func keyDown(
 
     #expect(recognizer.process(flags(.shift, at: 0)) == nil)
     #expect(recognizer.process(flags([], at: 100)) == nil)
-    // 1000 ms later is beyond the default 350 ms interval.
-    #expect(recognizer.process(flags(.shift, at: 1000)) == nil)
+    // 300 ms gap after release exceeds the 250 ms maximum gap.
+    #expect(recognizer.process(flags(.shift, at: 400)) == nil)
+    #expect(recognizer.process(flags([], at: 480)) == nil)
+}
+
+@Test func holdingFirstModifierPreventsDoubleTap() {
+    let settings = HotkeySettings(
+        cycleLayout: .modifierChord([.control, .shift]),
+        convertText: .modifierSequence(key: .control, count: 2, maximumInterval: .milliseconds(500)),
+        changeSelectionCase: .modifierChord([.shift, .function])
+    )
+    var recognizer = HotkeyRecognizer(settings: settings)
+
+    // Holding Ctrl for 300 ms is a hold, not a tap.
+    #expect(recognizer.process(flags(.control, at: 0)) == nil)
+    #expect(recognizer.process(flags([], at: 300)) == nil)
+    // Pressing Ctrl again right afterwards must not trigger conversion.
+    #expect(recognizer.process(flags(.control, at: 360)) == nil)
+    #expect(recognizer.process(flags([], at: 430)) == nil)
+}
+
+@Test func holdingSecondModifierPreventsDoubleTap() {
+    let settings = HotkeySettings(
+        cycleLayout: .modifierChord([.control, .shift]),
+        convertText: .modifierSequence(key: .control, count: 2, maximumInterval: .milliseconds(500)),
+        changeSelectionCase: .modifierChord([.shift, .function])
+    )
+    var recognizer = HotkeyRecognizer(settings: settings)
+
+    #expect(recognizer.process(flags(.control, at: 0)) == nil)
+    #expect(recognizer.process(flags([], at: 80)) == nil)
+    // Second press is held (300 ms) rather than tapped.
+    #expect(recognizer.process(flags(.control, at: 160)) == nil)
+    #expect(recognizer.process(flags([], at: 460)) == nil)
+}
+
+@Test func legacyWideSequenceIntervalIsClampedToTightGap() {
+    let settings = HotkeySettings(
+        cycleLayout: .modifierChord([.control, .shift]),
+        convertText: .modifierSequence(key: .control, count: 2, maximumInterval: .milliseconds(500)),
+        changeSelectionCase: .modifierChord([.shift, .function])
+    )
+    var recognizer = HotkeyRecognizer(settings: settings)
+
+    #expect(recognizer.process(flags(.control, at: 0)) == nil)
+    #expect(recognizer.process(flags([], at: 80)) == nil)
+    // 300 ms gap is under the legacy 500 ms interval but beyond the 250 ms cap.
+    #expect(recognizer.process(flags(.control, at: 380)) == nil)
+    #expect(recognizer.process(flags([], at: 450)) == nil)
+}
+
+@Test func startingShortcutAfterQuickTapDoesNotFireDoubleTap() {
+    let settings = HotkeySettings(
+        cycleLayout: .modifierChord([.control, .shift]),
+        convertText: .modifierSequence(key: .control, count: 2, maximumInterval: .milliseconds(250)),
+        changeSelectionCase: .modifierChord([.shift, .function])
+    )
+    var recognizer = HotkeyRecognizer(settings: settings)
+
+    #expect(recognizer.process(flags(.control, at: 0)) == nil)
+    #expect(recognizer.process(flags([], at: 80)) == nil)
+    // Starting Ctrl+C shortly after a Ctrl tap must not trigger conversion.
+    #expect(recognizer.process(flags(.control, at: 160)) == nil)
+    #expect(recognizer.process(keyDown(8, modifiers: [.control], at: 190)) == nil)
+    #expect(recognizer.process(flags([], at: 230)) == nil)
+}
+
+@Test func cancelPendingSequencePreventsTriggerAfterMouseClick() {
+    let settings = HotkeySettings(
+        cycleLayout: .modifierChord([.control, .shift]),
+        convertText: .modifierSequence(key: .control, count: 2, maximumInterval: .milliseconds(250)),
+        changeSelectionCase: .modifierChord([.shift, .function])
+    )
+    var recognizer = HotkeyRecognizer(settings: settings)
+
+    #expect(recognizer.process(flags(.control, at: 0)) == nil)
+    #expect(recognizer.process(flags([], at: 80)) == nil)
+    recognizer.cancelPendingSequence()
+    #expect(recognizer.process(flags(.control, at: 150)) == nil)
+    #expect(recognizer.process(flags([], at: 220)) == nil)
+}
+
+@Test func expiredTapStartsFreshDoubleTapSequence() {
+    var recognizer = HotkeyRecognizer()
+
+    #expect(recognizer.process(flags(.shift, at: 0)) == nil)
+    #expect(recognizer.process(flags([], at: 80)) == nil)
+    // After a long pause, a genuine double-tap must still work on the first try.
+    #expect(recognizer.process(flags(.shift, at: 600)) == nil)
+    #expect(recognizer.process(flags([], at: 680)) == nil)
+    #expect(recognizer.process(flags(.shift, at: 780)) == nil)
+    #expect(recognizer.process(flags([], at: 850)) == .convertText)
 }
 
 @Test func shiftFnChordFiresChangeSelectionCase() {
