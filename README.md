@@ -122,3 +122,7 @@ Switcher needs two user-granted permissions, both shown in onboarding and in
 - **Accessibility** — inspects focus and replaces selected text in native
   controls and web fields via Accessibility / Edit menu actions
   (`AXIsProcessTrustedWithOptions`).
+
+## License
+
+[MIT](LICENSE)
